@@ -6,12 +6,16 @@ from agent_runtime.workflow import run_workflow, REGISTRY
 import signal
 import os
 import secrets
-
+import importlib
 
 log = logging.getLogger(__name__)
 
 LEASE_SECONDS = 30
 
+def load_workflow_modules(spec):
+    """Import each module named in spec (comma-separated), so its @workflow functions register."""
+    for name in spec.split(","):
+        importlib.import_module(name.strip())
 
 async def claim_run(conn, worker_id, lease_seconds=LEASE_SECONDS):
     """Atomically take the oldest pending run and lease it. Returns its id, or None."""
@@ -106,7 +110,7 @@ async def main():
 
     from psycopg_pool import AsyncConnectionPool
 
-    import agent_runtime.demo  # noqa: F401  (registers the demo workflows)
+    load_workflow_modules(os.environ.get("WORKFLOW_MODULES", "agent_runtime.demo"))
     from agent_runtime.db import DSN
 
     lease = float(os.environ.get("LEASE_SECONDS", LEASE_SECONDS))
