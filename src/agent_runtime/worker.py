@@ -2,7 +2,7 @@ import asyncio
 import logging
 
 from agent_runtime.step import LeaseLostError
-from agent_runtime.workflow import run_workflow
+from agent_runtime.workflow import run_workflow, REGISTRY
 import signal
 import os
 import secrets
@@ -25,15 +25,16 @@ async def claim_run(conn, worker_id, lease_seconds=LEASE_SECONDS):
             updated_at = now()
         WHERE id = (
             SELECT id FROM runs
-            WHERE status = 'pending'
-                OR (status = 'running' AND lease_expires_at < now() )
+            WHERE (status = 'pending'
+                OR (status = 'running' AND lease_expires_at < now()))
+                AND workflow_name = ANY(%s)
             ORDER BY created_at
             FOR UPDATE SKIP LOCKED
             LIMIT 1
         )
         RETURNING id, lease_version
         """,
-        (worker_id, lease_seconds),
+        (worker_id, lease_seconds, list(REGISTRY)),
     )
     row = await cur.fetchone()
     return row if row else None
