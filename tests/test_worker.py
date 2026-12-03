@@ -29,7 +29,7 @@ async def claimer(worker_id):
 async def test_each_run_is_claimed_exactly_once(conn):
     created = set()
     for _ in range(50):
-        created.add(await start_run(conn, "double_twice", {"x": 1}))
+        created.add(await start_run(conn, "add_twice", {"x": 1}))
 
     results = await asyncio.gather(*(claimer(f"worker-{i}") for i in range(5)))
 
@@ -45,7 +45,7 @@ async def lease_is_valid(conn, run_id):
 
 @pytest.mark.asyncio
 async def test_claim_sets_a_lease(conn):
-    run_id = await start_run(conn, "double_twice", {"x": 1})
+    run_id = await start_run(conn, "add_twice", {"x": 1})
     await claim_run(conn, "worker-0", lease_seconds=30)
 
     cur = await conn.execute(
@@ -66,7 +66,7 @@ async def add(a, b):
 
 @pytest.mark.asyncio
 async def test_zombie_step_write_is_rejected(conn):
-    run_id = await start_run(conn, "double_twice", {"x": 1})
+    run_id = await start_run(conn, "add_twice", {"x": 1})
 
     _, v0 = await claim_run(conn, "worker-0", lease_seconds=1)             # worker-0 holds token v0
     await asyncio.sleep(1.5)                                               # its lease expires
@@ -85,7 +85,7 @@ async def test_zombie_step_write_is_rejected(conn):
 
 @pytest.mark.asyncio
 async def test_expired_run_gets_reclaimed(conn):
-    run_id = await start_run(conn, "double_twice", {"x": 1})
+    run_id = await start_run(conn, "add_twice", {"x": 1})
 
     first = await claim_run(conn, "worker-0", lease_seconds=1)
     assert first[0] == run_id                                              # worker-0 takes it
@@ -103,7 +103,7 @@ async def test_expired_run_gets_reclaimed(conn):
 
 @pytest.mark.asyncio
 async def test_heartbeat_keeps_lease_alive_then_it_expires(conn):
-    run_id = await start_run(conn, "double_twice", {"x": 1})
+    run_id = await start_run(conn, "add_twice", {"x": 1})
     _, v = await claim_run(conn, "worker-0", lease_seconds=1)             # a 1-second lease
 
     async with await psycopg.AsyncConnection.connect(DSN, autocommit=True) as hb_conn:
@@ -126,7 +126,7 @@ async def test_heartbeat_keeps_lease_alive_then_it_expires(conn):
 
 @pytest.mark.asyncio
 async def test_renew_fails_with_a_stale_version(conn):
-    run_id = await start_run(conn, "double_twice", {"x": 1})
+    run_id = await start_run(conn, "add_twice", {"x": 1})
     _, v = await claim_run(conn, "worker-0")
 
     assert await renew_lease(conn, run_id, v) is True        # current ticket → renewed
@@ -192,16 +192,31 @@ async def test_only_a_busy_worker_claims_a_kill(conn):
     await conn.execute("INSERT INTO kill_requests DEFAULT VALUES")
     assert await claim_kill_request(conn, "worker-0") is None        # idle → not claimed
 
-    await start_run(conn, "double_twice", {"x": 1})
+    await start_run(conn, "add_twice", {"x": 1})
     await claim_run(conn, "worker-0")                                # now worker-0 is busy
     assert await claim_kill_request(conn, "worker-0") is not None    # busy → claimed
 
 
 @pytest.mark.asyncio
 async def test_completed_step_records_its_attempt(conn):
-    run_id = await start_run(conn, "double_twice", {"x": 1})
+    run_id = await start_run(conn, "add_twice", {"x": 1})
     _, v = await claim_run(conn, "worker-0")
     current_run.set(RunContext(run_id=run_id, conn=conn, lease_version=v))
     await add(2, 3)
     cur = await conn.execute("SELECT lease_version FROM steps WHERE run_id = %s", (run_id,))
     assert (await cur.fetchone())[0] == v                 # the journal remembers WHICH attempt did it
+
+
+@pytest.mark.asyncio
+async def test_not_registered_workflow_is_not_claimed(conn):
+    # 1. Setup: a pending run of a workflow no worker knows
+    run_id = await start_run(conn, "not_registered", {})
+
+    # 2. Action: a worker tries to claim work
+    claim = await claim_run(conn, "worker-0")
+
+    # 3. Check: it took nothing, and the run is still waiting
+    assert claim is None
+    cur = await conn.execute("SELECT status FROM runs WHERE id = %s", (run_id,))
+    (status,) = await cur.fetchone()
+    assert status == "pending"
