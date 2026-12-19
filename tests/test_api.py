@@ -153,8 +153,6 @@ async def test_writes_need_the_admin_key(client):
 def reset_rate_limits():
     api.demo_start_limit.hits.clear() 
     api.demo_kill_limit.hits.clear()         # each test starts with a clean limiter
-    api.agent_limit.hits.clear()
-    api.agent_daily_limit.hits.clear()
 
 
 @pytest.mark.asyncio
