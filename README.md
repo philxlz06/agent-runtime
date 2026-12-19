@@ -90,7 +90,7 @@ stateDiagram-v2
 
 ## Writing a workflow
 
-Simplified; the real version, with input tagging and output validation, is in [`src/agent_runtime/demo.py`](src/agent_runtime/demo.py).
+Simplified example. For a real workflow built on this engine (an AI on-call investigation with approval-gated fixes), see incident-agent's [`investigate_incident`](https://github.com/philxlz06/incident-agent/blob/main/src/incident_agent/workflows.py).
 
 ```python
 from agent_runtime.step import step
@@ -160,7 +160,6 @@ uv run python scripts/chaos.py            # full run
 N_KILLS=50 uv run python scripts/chaos.py # quick run
 ```
 
-Tests use a fake model and never call the Claude API.
 
 ## Deployment
 
