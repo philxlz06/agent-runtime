@@ -218,36 +218,12 @@ async def test_runs_list_marks_resumed_runs(client, conn):
 
 
 @pytest.mark.asyncio
-async def test_demo_support_starts_a_demo_agent_run(client, conn):
-    r = await client.post("/demo/support", json={"message": "I was charged twice"})
-    assert r.status_code == 201
-    cur = await conn.execute("SELECT input->>'source' FROM runs WHERE id = %s", (r.json()["id"],))
-    assert (await cur.fetchone())[0] == "demo"
-    assert (await client.post("/demo/support", json={"message": "x" * 301})).status_code == 422
-
-
-@pytest.mark.asyncio
-async def test_visitors_can_only_decide_demo_runs(client, conn):
-    real = await start_run(conn, "support_agent", {"message": "hi", "source": "api"})
-    r = await client.post(f"/runs/{real}/approvals/2", json={"approved": True}, headers={"X-Admin-Key": ""})
-    assert r.status_code == 401
-    r = await client.post(f"/demo/support/{real}/decision", json={"approved": True})
-    assert r.status_code == 404
-
-    demo = await start_run(conn, "support_agent", {"message": "refund pls", "source": "demo"})
-    await conn.execute("UPDATE runs SET status = 'waiting_approval' WHERE id = %s", (demo,))
-    await conn.execute("INSERT INTO approvals (run_id, seq, prompt) VALUES (%s, 2, 'Refund $25?')", (demo,))
-    r = await client.post(f"/demo/support/{demo}/decision", json={"approved": True})
-    assert r.status_code == 200
-
-
-@pytest.mark.asyncio
 async def test_demo_stats_only_counts_part1_refunds(client, conn):
     demo = await start_run(conn, "refund_demo", {"order_id": "A"})
-    agent = await start_run(conn, "support_agent", {"message": "m"})
+    agent = await start_run(conn, "some_other_workflow", {})
     await conn.execute(
         "INSERT INTO demo_refunds (idempotency_key, order_id, amount) VALUES (%s, 'A', 25), (%s, 'B', 25)",
         (f"{demo}:2", f"{agent}:4"),
     )
     r = await client.get("/demo/stats")
-    assert r.json()["refunds"] == 1          # the agent's refund doesn't count toward Part 1
+    assert r.json()["refunds"] == 1          # only refund_demo refunds count
