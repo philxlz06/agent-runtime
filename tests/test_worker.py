@@ -2,6 +2,7 @@ import asyncio
 
 import psycopg
 import pytest
+import importlib
 
 from agent_runtime.context import RunContext, current_run
 from agent_runtime.db import DSN

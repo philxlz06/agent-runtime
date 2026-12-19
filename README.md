@@ -3,7 +3,9 @@
 **A Postgres-backed durable execution engine for AI agents and workflows.**
 Kill a worker mid-task and another one resumes from the last saved step: finished work is never redone, and side effects like refunds happen effectively once, via idempotency keys.
 
-**Live demo:** https://runtime.philx.dev (start runs, kill a worker, watch the run survive, and try the AI support agent)
+**Live demo:** https://runtime.philx.dev (start runs, kill a worker, watch the run survive)
+
+**Used by:** [incident-agent](https://github.com/philxlz06/incident-agent) ([live](https://incident.philx.dev)), an AI on-call agent whose investigations run as durable workflows on this engine.
 
 <!-- Demo video: add a 30–60 s GIF or link here -->
 <img width="1372" height="751" alt="Screenshot 2026-11-16 at 9 21 08 PM" src="https://github.com/user-attachments/assets/19b01016-fd9c-4cde-a105-8b93d29c350c" />
@@ -123,7 +125,7 @@ Rules that make replay safe: anything non-deterministic (LLM calls, network, tim
 | `GET` | `/runs`, `/runs/{id}` | A run with its journal (steps, attempts) and approvals. Public. |
 | `POST` | `/runs/{id}/approvals/{seq}` | Approve or reject a parked step. Admin key required. |
 | `GET` | `/demo/stats` | Live counters for the demo. |
-| `POST` | `/demo/runs`, `/demo/kill`, `/demo/support` | Public demo actions, rate limited. |
+| `POST` | `/demo/runs`, `/demo/kill` | Public demo actions, rate limited. |
 
 Interactive docs: https://runtime.philx.dev/docs
 
@@ -138,7 +140,6 @@ Python 3.13 · asyncio · Postgres 16 · psycopg 3 (async, connection pools) · 
 ```bash
 git clone https://github.com/philxlz06/agent-runtime.git
 cd agent-runtime
-export ANTHROPIC_API_KEY=sk-...    # optional: only the AI support agent needs it
 docker compose up -d --build       # Postgres + API + 2 workers (migrations run on API startup)
 ```
 
